@@ -50,6 +50,15 @@ public class Order {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    /**
+     * 最后更新时间。
+     *
+     * <p>与 {@code createdAt} 分离：创建时两者相同，之后每次状态流转都要刷新，
+     * 取消订单后该字段即为取消时刻。非空列 ⇒ 建单时必须写值。
+     */
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderColumn(name = "item_index")
     private List<OrderItem> items = new ArrayList<>();
@@ -114,6 +123,14 @@ public class Order {
 
     public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(Instant updatedAt) {
+        this.updatedAt = updatedAt;
     }
 
     public List<OrderItem> getItems() {

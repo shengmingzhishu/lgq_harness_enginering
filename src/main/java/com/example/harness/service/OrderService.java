@@ -19,6 +19,17 @@ public interface OrderService {
     OrderResponse create(String idempotencyKey, OrderCreateRequest request);
 
     /**
+     * 取消订单（支持幂等）。
+     *
+     * <p>仅 CREATED 状态可取消；取消会把已占用的库存释放回库存服务。
+     *
+     * @param idempotencyKey 幂等键；写接口强烈建议携带
+     * @param orderId        订单 ID
+     * @return 取消后的订单信息
+     */
+    OrderResponse cancel(String idempotencyKey, Long orderId);
+
+    /**
      * 按 ID 查询订单。
      */
     OrderResponse getById(Long id);

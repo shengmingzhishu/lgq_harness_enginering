@@ -27,6 +27,7 @@ public class OrderMapper {
                 order.getTotalAmount(),
                 order.getStatus(),
                 items,
-                order.getCreatedAt());
+                order.getCreatedAt(),
+                order.getUpdatedAt());
     }
 }

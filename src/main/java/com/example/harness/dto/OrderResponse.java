@@ -16,7 +16,9 @@ import java.util.List;
  * @param status      订单状态
  * @param items       订单明细
  * @param createdAt   创建时间
+ * @param updatedAt   最后更新时间（新建时等于 createdAt，取消后为取消时刻）
  */
 public record OrderResponse(Long id, String orderNo, Long userId, BigDecimal totalAmount,
-                             OrderStatus status, List<OrderItemResponse> items, Instant createdAt) {
+                             OrderStatus status, List<OrderItemResponse> items, Instant createdAt,
+                             Instant updatedAt) {
 }

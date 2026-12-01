@@ -2,6 +2,8 @@ package com.example.harness.client;
 
 import com.example.harness.client.dto.InventoryCheckResponse;
 import com.example.harness.client.dto.InventoryItemRequest;
+import com.example.harness.client.dto.InventoryReleaseRequest;
+import com.example.harness.client.dto.InventoryReleaseResponse;
 
 import java.util.List;
 
@@ -19,4 +21,12 @@ public interface InventoryClient {
      * @return 校验结果
      */
     InventoryCheckResponse checkStock(List<InventoryItemRequest> items);
+
+    /**
+     * 释放已占用的库存。
+     *
+     * @param request 释放请求（含幂等 requestId）
+     * @return 释放结果
+     */
+    InventoryReleaseResponse releaseStock(InventoryReleaseRequest request);
 }

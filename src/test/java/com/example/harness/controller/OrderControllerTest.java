@@ -18,6 +18,7 @@ import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -72,13 +73,96 @@ class OrderControllerTest {
 
     @Test
     void getById_shouldReturnUnifiedSuccessResponse() throws Exception {
+        Instant createdAt = Instant.parse("2026-01-01T10:00:00Z");
         given(orderService.getById(1L)).willReturn(new OrderResponse(
-                1L, "ORD-1", 1L, new BigDecimal("39.80"), OrderStatus.CREATED, List.of(), Instant.now()));
+                1L, "ORD-1", 1L, new BigDecimal("39.80"), OrderStatus.CREATED, List.of(), createdAt, createdAt));
 
         mockMvc.perform(get("/api/v1/orders/{id}", 1L))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("0"))
                 .andExpect(jsonPath("$.data.orderNo").value("ORD-1"))
                 .andExpect(jsonPath("$.data.status").value("CREATED"));
+    }
+
+    @Test
+    void cancel_shouldReturnUnifiedSuccessResponse() throws Exception {
+        Instant createdAt = Instant.parse("2026-01-01T10:00:00Z");
+        Instant cancelledAt = Instant.parse("2026-01-01T11:00:00Z");
+        given(orderService.cancel(any(), any())).willReturn(new OrderResponse(
+                1L, "ORD-1", 1L, new BigDecimal("39.80"), OrderStatus.CANCELLED, List.of(), createdAt, cancelledAt));
+
+        mockMvc.perform(post("/api/v1/orders/{id}/cancel", 1L)
+                        .header("Idempotency-Key", "key-cancel-1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("0"))
+                .andExpect(jsonPath("$.data.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.data.updatedAt").isNotEmpty())
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
+
+        // 幂等键与订单 ID 必须原样透传给 Service
+        verify(orderService).cancel("key-cancel-1", 1L);
+    }
+
+    @Test
+    void cancel_whenOrderStatusNotCancellable_shouldReturnConflictWithErrorCode() throws Exception {
+        given(orderService.cancel(any(), any())).willThrow(new BusinessException(
+                ErrorCode.ORDER_STATUS_CONFLICT, "订单当前状态为 PAID，仅 CREATED 状态可取消"));
+
+        mockMvc.perform(post("/api/v1/orders/{id}/cancel", 1L)
+                        .header("Idempotency-Key", "key-cancel-2"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("A0406"))
+                .andExpect(jsonPath("$.message").value("订单当前状态为 PAID，仅 CREATED 状态可取消"))
+                .andExpect(jsonPath("$.data").isEmpty())
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
+    }
+
+    @Test
+    void cancel_whenInventoryReleaseFailed_shouldReturnErrorCode() throws Exception {
+        given(orderService.cancel(any(), any())).willThrow(new BusinessException(
+                ErrorCode.INVENTORY_RELEASE_FAILED, "库存释放失败: 库存不足，无法释放"));
+
+        mockMvc.perform(post("/api/v1/orders/{id}/cancel", 1L)
+                        .header("Idempotency-Key", "key-cancel-3"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("A0501"))
+                .andExpect(jsonPath("$.message").value("库存释放失败: 库存不足，无法释放"))
+                .andExpect(jsonPath("$.data").isEmpty());
+    }
+
+    @Test
+    void cancel_whenOrderNotFound_shouldReturnNotFoundWithErrorCode() throws Exception {
+        given(orderService.cancel(any(), any())).willThrow(new BusinessException(
+                ErrorCode.RESOURCE_NOT_FOUND, "订单不存在: 404"));
+
+        mockMvc.perform(post("/api/v1/orders/{id}/cancel", 404L))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("A0404"))
+                .andExpect(jsonPath("$.message").value("订单不存在: 404"))
+                .andExpect(jsonPath("$.data").isEmpty())
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
+    }
+
+    @Test
+    void cancel_whenInventoryServiceUnavailable_shouldReturnServiceUnavailableWithErrorCode() throws Exception {
+        given(orderService.cancel(any(), any())).willThrow(new BusinessException(
+                ErrorCode.DOWNSTREAM_UNAVAILABLE, "库存服务不可用: 连接超时"));
+
+        mockMvc.perform(post("/api/v1/orders/{id}/cancel", 1L))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("A0503"))
+                .andExpect(jsonPath("$.data").isEmpty());
+    }
+
+    @Test
+    void cancel_whenIdempotencyKeyInFlight_shouldReturnConflictWithErrorCode() throws Exception {
+        given(orderService.cancel(any(), any())).willThrow(new BusinessException(
+                ErrorCode.IDEMPOTENT_CONFLICT, "相同请求正在处理中: key-cancel-4"));
+
+        mockMvc.perform(post("/api/v1/orders/{id}/cancel", 1L)
+                        .header("Idempotency-Key", "key-cancel-4"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("A0409"))
+                .andExpect(jsonPath("$.data").isEmpty());
     }
 }

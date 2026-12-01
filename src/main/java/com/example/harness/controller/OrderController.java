@@ -43,6 +43,14 @@ public class OrderController {
         return ApiResponse.ok(orderService.create(idempotencyKey, request));
     }
 
+    @PostMapping("/{id}/cancel")
+    @Operation(summary = "取消订单", description = "仅 CREATED 状态可取消；会释放库存，请携带 Idempotency-Key 头")
+    public ApiResponse<OrderResponse> cancel(
+            @PathVariable Long id,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+        return ApiResponse.ok(orderService.cancel(idempotencyKey, id));
+    }
+
     @GetMapping("/{id}")
     @Operation(summary = "查询订单详情")
     public ApiResponse<OrderResponse> getById(@PathVariable Long id) {

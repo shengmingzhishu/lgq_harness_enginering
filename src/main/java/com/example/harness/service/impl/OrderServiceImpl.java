@@ -3,11 +3,14 @@ package com.example.harness.service.impl;
 import com.example.harness.client.InventoryClient;
 import com.example.harness.client.dto.InventoryCheckResponse;
 import com.example.harness.client.dto.InventoryItemRequest;
+import com.example.harness.client.dto.InventoryReleaseRequest;
+import com.example.harness.client.dto.InventoryReleaseResponse;
 import com.example.harness.common.exception.BusinessException;
 import com.example.harness.common.exception.ErrorCode;
 import com.example.harness.common.idempotent.IdempotencyService;
 import com.example.harness.dto.OrderCreateRequest;
 import com.example.harness.dto.OrderItemRequest;
+import com.example.harness.dto.OrderItemResponse;
 import com.example.harness.dto.OrderResponse;
 import com.example.harness.dto.PageResponse;
 import com.example.harness.entity.Order;
@@ -83,6 +86,40 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    public OrderResponse cancel(String idempotencyKey, Long orderId) {
+        return idempotencyService.execute(idempotencyKey, () -> doCancel(orderId));
+    }
+
+    /**
+     * 取消编排：先释放库存，再落本地状态。
+     *
+     * <p>顺序是刻意的：本地状态只在库存释放成功之后才变更，
+     * 因此释放失败时订单仍是 CREATED、库存仍被占用，两者保持一致；
+     * 反向的"订单已取消但库存仍被占用"不会出现。
+     */
+    private OrderResponse doCancel(Long orderId) {
+        OrderResponse order = orderPersistence.loadOrder(orderId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "订单不存在: " + orderId));
+
+        // 快路径校验：先于跨服务调用，避免对不可取消的订单重复释放库存
+        if (order.status() != OrderStatus.CREATED) {
+            throw new BusinessException(ErrorCode.ORDER_STATUS_CONFLICT,
+                    "订单当前状态为 " + order.status() + "，仅 CREATED 状态可取消");
+        }
+
+        // 跨服务调用：必须在数据库事务之外
+        InventoryReleaseResponse release = inventoryClient.releaseStock(
+                new InventoryReleaseRequest("cancel:" + order.orderNo(), toReleaseItems(order.items())));
+        if (!release.released()) {
+            throw new BusinessException(ErrorCode.INVENTORY_RELEASE_FAILED, "库存释放失败: " + release.message());
+        }
+
+        // 本地原子状态流转：独立短事务；条件未命中说明状态已被他人变更
+        return orderPersistence.cancelIfCreated(orderId, Instant.now())
+                .orElseThrow(() -> new BusinessException(ErrorCode.ORDER_STATUS_CONFLICT, "订单状态已变更，不允许取消"));
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public OrderResponse getById(Long id) {
         return orderRepository.findById(id)
@@ -108,7 +145,10 @@ public class OrderServiceImpl implements OrderService {
         order.setUserId(request.userId());
         order.setStatus(OrderStatus.CREATED);
         order.setRemark(request.remark());
-        order.setCreatedAt(Instant.now());
+        // 新建订单时创建时间与最后更新时间是同一时刻，之后每次状态流转才刷新 updatedAt
+        Instant now = Instant.now();
+        order.setCreatedAt(now);
+        order.setUpdatedAt(now);
 
         BigDecimal total = BigDecimal.ZERO;
         for (OrderItemRequest item : request.items()) {
@@ -126,6 +166,18 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private List<InventoryItemRequest> toInventoryItems(List<OrderItemRequest> items) {
+        return items.stream()
+                .map(item -> new InventoryItemRequest(item.sku(), item.quantity()))
+                .toList();
+    }
+
+    /**
+     * 订单明细 → 释放库存明细。
+     *
+     * <p>方法名不与 {@link #toInventoryItems(List)} 复用：两者泛型参数不同但擦除后都是 List，
+     * 同名会造成编译期签名冲突。
+     */
+    private List<InventoryItemRequest> toReleaseItems(List<OrderItemResponse> items) {
         return items.stream()
                 .map(item -> new InventoryItemRequest(item.sku(), item.quantity()))
                 .toList();

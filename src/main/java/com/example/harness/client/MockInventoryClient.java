@@ -2,6 +2,8 @@ package com.example.harness.client;
 
 import com.example.harness.client.dto.InventoryCheckResponse;
 import com.example.harness.client.dto.InventoryItemRequest;
+import com.example.harness.client.dto.InventoryReleaseRequest;
+import com.example.harness.client.dto.InventoryReleaseResponse;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
@@ -27,5 +29,13 @@ public class MockInventoryClient implements InventoryClient {
                 .map(InventoryItemRequest::sku)
                 .toList();
         return new InventoryCheckResponse(unavailable.isEmpty(), unavailable);
+    }
+
+    /**
+     * 释放恒成功：mock 不模拟库存占用状态，让前端能稳定走通取消链路。
+     */
+    @Override
+    public InventoryReleaseResponse releaseStock(InventoryReleaseRequest request) {
+        return new InventoryReleaseResponse(request.requestId(), true, "mock 释放成功");
     }
 }
