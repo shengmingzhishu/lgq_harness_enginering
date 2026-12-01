@@ -1,0 +1,61 @@
+server:
+  port: 8080
+  shutdown: graceful
+
+spring:
+  application:
+    name: harness-order-service
+  profiles:
+    active: dev
+  datasource:
+    # 示例工程使用内存库：开箱即跑，不依赖外部数据库
+    url: jdbc:h2:mem:harness;DB_CLOSE_DELAY=-1;MODE=LEGACY
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    # 让 data.sql 在 JPA 建表之后执行
+    defer-datasource-initialization: true
+    # 关闭 OSIV：懒加载必须在显式事务内完成
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+  sql:
+    init:
+      mode: always
+
+h2:
+  console:
+    enabled: true
+    path: /h2-console
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+
+# 库存服务（跨服务调用）
+inventory:
+  base-url: http://localhost:8081
+  connect-timeout-ms: 1000
+  read-timeout-ms: 2000
+
+logging:
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %5p [traceId:%X{traceId:-}] %-40.40logger{39} : %m%n"
+  level:
+    com.example.harness: INFO

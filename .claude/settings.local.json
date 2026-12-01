@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(java -version)",
+      "Bash(mvn -v)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" --max-time 12 https://repo.maven.apache.org/maven2/)"
+    ]
+  }
+}

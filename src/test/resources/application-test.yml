@@ -1,0 +1,13 @@
+spring:
+  sql:
+    init:
+      # 测试不加载种子数据：断言不受初始数据干扰
+      mode: never
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+
+logging:
+  level:
+    com.example.harness: INFO
+    org.springframework.test: WARN

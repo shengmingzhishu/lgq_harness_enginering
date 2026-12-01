@@ -1,0 +1,22 @@
+# ==============================================================================
+# Codex CLI 配置样例
+#
+# Codex 与 Claude Code 的加载机制不同：
+#   - 规则：Codex 自动读取仓库根目录的 AGENTS.md（等价于 Claude Code 的 CLAUDE.md）
+#   - 角色：Codex 无"子 Agent"概念，用 custom prompt（.codex/prompts/*.md）模拟
+#   - Skill：Codex 无 Skill 机制，按需把 skills/*/SKILL.md 作为参考文件读入
+#   - Hook ：Codex 通过 notify 回调接入本仓库的 shell 门禁
+#
+# 使用：把本文件内容合并到 ~/.codex/config.toml，或用 CODEX_HOME 指向本目录。
+# 不同 Codex 版本的配置字段可能变化，以 `codex --help` 与官方文档为准。
+# ==============================================================================
+
+# 项目信任（首次进入仓库会交互确认，可直接在此声明）
+[projects."D:/workspances-software/workspace-github/harnessenginering"]
+trust_level = "trusted"
+
+# 通知回调：Agent 结束一轮时触发，用于接入 Pre-Delivery 门禁
+notify = ["bash", ".codex/notify.sh"]
+
+# 建议把本仓库的 harness 脚本加入允许执行的白名单（视版本字段而定）
+# approval_policy = "on-request"

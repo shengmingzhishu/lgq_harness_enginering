@@ -1,0 +1,61 @@
+package com.example.harness.controller;
+
+import com.example.harness.dto.ApiResponse;
+import com.example.harness.dto.OrderCreateRequest;
+import com.example.harness.dto.OrderResponse;
+import com.example.harness.dto.PageResponse;
+import com.example.harness.service.OrderService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * 订单接口。
+ */
+@RestController
+@RequestMapping("/api/v1/orders")
+@Validated
+@Tag(name = "订单", description = "下单与查询")
+public class OrderController {
+
+    private final OrderService orderService;
+
+    public OrderController(OrderService orderService) {
+        this.orderService = orderService;
+    }
+
+    @PostMapping
+    @Operation(summary = "创建订单", description = "写接口，请携带 Idempotency-Key 头，避免重复下单")
+    public ApiResponse<OrderResponse> create(
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @Valid @RequestBody OrderCreateRequest request) {
+        return ApiResponse.ok(orderService.create(idempotencyKey, request));
+    }
+
+    @GetMapping("/{id}")
+    @Operation(summary = "查询订单详情")
+    public ApiResponse<OrderResponse> getById(@PathVariable Long id) {
+        return ApiResponse.ok(orderService.getById(id));
+    }
+
+    @GetMapping
+    @Operation(summary = "分页查询订单")
+    public ApiResponse<PageResponse<OrderResponse>> list(
+            @RequestParam(required = false) Long userId,
+            @RequestParam(defaultValue = "0") @Min(value = 0, message = "page 不能小于 0") int page,
+            @RequestParam(defaultValue = "20") @Min(value = 1, message = "size 不能小于 1")
+            @Max(value = 100, message = "size 不能大于 100") int size) {
+        return ApiResponse.ok(orderService.search(userId, page, size));
+    }
+}
