@@ -112,9 +112,34 @@
 | 检查镜像是否与真源一致（CI 用） | `bash scripts/install-harness.sh --check` |
 | 手工跑门禁 | `bash hooks/pre-task.sh` / `bash hooks/post-edit.sh` / `bash hooks/pre-commit.sh` / `bash hooks/pre-delivery.sh` |
 | 提交前钩子自动触发 | `git commit -m "..."`（`PreToolUse` 拦截 `git commit` 命令） |
+| **子 Agent 自查门禁** | 见下方模板（钩子输出不会回灌给子 Agent，必须自查） |
 
 > Hook 在 Claude Code 里由工具调用自动触发；手工执行仅用于调试。
 > `pre-commit.sh` 需要从 stdin 收到 JSON payload 才有意义，直接跑只会走"非 git commit"分支。
+
+### 子 Agent 自查门禁（重要）
+
+**实测结论**：在 Claude Code 中，`PostToolUse` 钩子的**拦截原因不会回灌给子 Agent** —— 子 Agent 看不到"哪里违规、怎么改"，因此**必须让子 Agent 自己跑一遍门禁并检查退出码**。
+
+```bash
+# 在子 Agent 的任务说明里给出这条命令（把 <相对路径> 换成刚改的文件）
+python -c "
+import json,os
+root=os.getcwd().replace('\\\\','/')
+p={'tool_name':'Write','tool_input':{'file_path':os.path.join(root,'<相对路径>'),'content':'c'}}
+open('.harness/p.json','w').write(json.dumps(p))
+" && bash hooks/post-edit.sh < .harness/p.json; echo "EXIT=$?"
+```
+
+判读：
+
+| EXIT | 含义 | 子 Agent 该做什么 |
+|---|---|---|
+| `2` | **被阻断** | 按 `[BLOCK]` 提示逐条修正后重跑，**不得改门禁脚本绕过** |
+| `0` + 有 `[WARN]` | 放行但有警告 | 处理掉，或在交付说明的"遗留问题"里登记 |
+| `0` 无输出 | 通过 | 继续 |
+
+编排层的兜底：每个任务单元结束后由主 Agent 跑一次 `bash scripts/verify.sh`（编译 + 测试 + 静态检查 + 写验证戳）。
 
 ---
 

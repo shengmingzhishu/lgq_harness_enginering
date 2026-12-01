@@ -52,8 +52,8 @@ model: sonnet
 
 ### Step 4 — 真跑验证（必须）
 ```bash
-mvn -q -DskipTests compile     # 编译
-mvn -q test                    # 全部测试
+bash scripts/verify.sh --changed    # 增量：只跑受影响的测试类（快）
+bash scripts/verify.sh              # 全量：交付前的最终结论
 ```
 - 编译失败 → 阻断（贴出首个错误，不是全部堆栈）。
 - 测试失败 → 阻断（贴出失败用例名 + 断言信息 + 期望 vs 实际）。

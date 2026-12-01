@@ -44,7 +44,11 @@ model: sonnet
 
 1. 写实现。
 2. 写/改测试（同一单元内完成）。
-3. 运行最小验证：`mvn -q -pl . test -Dtest=<相关测试>` 或项目约定的等价命令。
+3. 运行**最小验证**（优先增量，别每次都跑全量）：
+   ```bash
+   bash scripts/verify.sh --changed      # 只跑受影响的测试类（~10s），含编译与静态检查
+   ```
+   单元全部完成、或准备交付时，再跑一次全量：`bash scripts/verify.sh`（`mvn test` 全量 ~60-90s）。
 4. 测试失败 → 定位根因 → 修复 → 重跑。**连续 2 次失败停止盲改**，回报主 Agent。
 
 ### Step 4 — 加载 Skill

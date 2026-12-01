@@ -291,6 +291,11 @@ Reviewer 审查 + 真实执行 mvn compile / mvn test
 4. **Post-Edit 的"契约变更提醒"靠路径判断**，不做语义 diff；跨服务契约目前只覆盖本服务。
 5. **Codex 侧无子 Agent 与 Skill 机制**，只能用 custom prompt 模拟角色、按需手动读规范文件。
 6. **示例工程是单模块**，多模块 Maven 下"影响范围"判定需要按模块细化。
+7. **子 Agent 场景下 `PostToolUse` 的拦截原因不会回灌给子 Agent**（实测：子 Agent 感知不到"哪里违规、怎么改"，只能看到工具结果）。因此多 Agent 编排必须补一层：
+   - 给子 Agent 一条**自查命令**（合成 payload 跑 `hooks/post-edit.sh`，看退出码），或
+   - 由编排层在每个单元结束后统一跑 `bash scripts/verify.sh`。
+   本仓库的 `docs/development-workflow.md` §5 给了自查命令模板。
+   （主 Agent 会话中不受影响：钩子拦截会当场回灌给主 Agent。）
 
 ---
 

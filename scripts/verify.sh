@@ -2,7 +2,12 @@
 # ==============================================================================
 # verify.sh — 一键质量门禁（编译 + 测试 + 静态规范检查）
 #
-# 用法：bash scripts/verify.sh [--skip-tests] [--quiet]
+# 用法：
+#   bash scripts/verify.sh                  # 全量：编译 + 全量测试 + 静态检查
+#   bash scripts/verify.sh --changed        # 增量：只跑"受影响测试类"（快，~10s）
+#   bash scripts/verify.sh --skip-tests     # 只编译 + 静态检查
+#   bash scripts/verify.sh --changed --skip-tests
+#
 # 成功后写入 .harness/last-verify 戳，供 Pre-Delivery 复核（避免重复跑耗时检查）
 # ==============================================================================
 set -uo pipefail
@@ -12,7 +17,13 @@ source "$ROOT/hooks/lib/checks.sh"
 
 hk_init
 SKIP=0
-for a in "$@"; do [[ "$a" == "--skip-tests" ]] && SKIP=1; done
+CHANGED_ONLY=0
+for a in "$@"; do
+  case "$a" in
+    --skip-tests) SKIP=1 ;;
+    --changed)    CHANGED_ONLY=1 ;;
+  esac
+done
 
 MVN="$(hk_mvn || true)"
 if [[ -z "$MVN" ]]; then
@@ -34,8 +45,22 @@ hk_ok "编译通过"
 if [[ $SKIP -eq 1 ]]; then
   hk_warn "已跳过测试（--skip-tests）：本次验证不构成完整交付证据"
 else
-  echo "-- 测试 --"
-  TOUT="$("$MVN" -q test 2>&1)"
+  TEST_TARGET=""
+  if [[ $CHANGED_ONLY -eq 1 ]]; then
+    TEST_TARGET="$(bash "$ROOT/scripts/affected-tests.sh" 2>/dev/null || true)"
+    if [[ -z "$TEST_TARGET" ]]; then
+      hk_log "未识别出受影响的测试类（本次可能只改了文档）→ 跳过测试"
+      TEST_TARGET=""
+    else
+      echo "-- 测试（增量：$TEST_TARGET）--"
+    fi
+  fi
+  if [[ -n "$TEST_TARGET" ]]; then
+    TOUT="$("$MVN" -q test -Dtest="$TEST_TARGET" 2>&1)"
+  else
+    [[ $CHANGED_ONLY -eq 1 ]] || echo "-- 测试 --"
+    TOUT="$("$MVN" -q test 2>&1)"
+  fi
   if [[ $? -ne 0 ]]; then
     printf '%s\n' "$TOUT" | tail -60 >&2
     hk_block "测试失败"
