@@ -130,10 +130,14 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional(readOnly = true)
     public PageResponse<OrderResponse> search(Long userId, int page, int size) {
+        return search(userId, null, page, size);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<OrderResponse> search(Long userId, OrderStatus status, int page, int size) {
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
-        Page<Order> orders = userId == null
-                ? orderRepository.findAll(pageable)
-                : orderRepository.findByUserId(userId, pageable);
+        Page<Order> orders = orderRepository.search(userId, status, pageable);
         return PageResponse.of(
                 orders.getContent().stream().map(orderMapper::toResponse).toList(),
                 orders.getTotalElements(), page, size);

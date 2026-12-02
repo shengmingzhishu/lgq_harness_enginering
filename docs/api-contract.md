@@ -220,16 +220,23 @@ GET /api/v1/orders/{id}
 ### 3.4 分页查询订单
 
 ```
-GET /api/v1/orders?userId=&page=0&size=20
+GET /api/v1/orders?userId=&status=&page=0&size=20
 ```
 
 | 参数 | 类型 | 默认 | 说明 |
 |---|---|---|---|
 | `userId` | long | - | 空则查全部订单 |
+| `status` | string | - | 按状态过滤。取值：`CREATED` / `PAID` / `CANCELLED` / `COMPLETED`（**仅大写**）。不传则不过滤状态；空串、小写、未知值均为非法 |
 | `page` | int | 0 | ≥ 0 |
 | `size` | int | 20 | 1 ~ 100 |
 
+`status` 与 `userId` 可组合（AND 关系）；排序固定为 `createdAt` 倒序。
+
+错误：`A0400` 参数校验失败（含 `status` 取值非法、大小写不匹配、小数越界）
+
 响应 `data`：分页对象，`content` 元素为订单结构。
+
+> **兼容性**：本接口只**新增**了可选入参 `status`。不传该参数时，响应内容、排序、`total`/`page`/`size` 与改动前**完全一致**。
 
 ---
 

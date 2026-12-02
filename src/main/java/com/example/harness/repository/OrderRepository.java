@@ -22,6 +22,23 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     Page<Order> findByUserId(Long userId, Pageable pageable);
 
     /**
+     * 按用户与状态分页查询订单。
+     *
+     * <p>两个条件都是可选的：传 null 表示该条件不参与过滤，多个条件之间是 AND 关系。
+     * 过滤条件下推到 SQL，不在内存里筛。
+     *
+     * @param userId   用户 ID，为空表示不限用户
+     * @param status   订单状态，为空表示不限状态
+     * @param pageable 分页与排序
+     * @return 命中的订单分页
+     */
+    @Query("select o from Order o where (:userId is null or o.userId = :userId) "
+            + "and (:status is null or o.status = :status)")
+    Page<Order> search(@Param("userId") Long userId,
+                       @Param("status") OrderStatus status,
+                       Pageable pageable);
+
+    /**
      * 条件更新订单状态：仅当当前状态等于期望态时才更新。
      *
      * <p>判定下沉到数据库的 where 条件里，一次 UPDATE 原子完成"读状态 + 改状态"，

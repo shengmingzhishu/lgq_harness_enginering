@@ -283,4 +283,40 @@ class HarnessIntegrationTest {
         // 库存只释放一次
         verify(inventoryClient, times(1)).releaseStock(any());
     }
+
+    @Test
+    void listOrders_whenStatusFilterGiven_shouldReturnOnlyMatchingStatus() throws Exception {
+        stubInventoryService();
+        long userId = createUser("筛选用户", "filter@example.com", "it-filter-user");
+        createOrder(userId, "it-filter-order-1");
+        createOrder(userId, "it-filter-order-2");
+
+        // CREATED：两个订单都应命中
+        mockMvc.perform(get("/api/v1/orders")
+                        .param("userId", String.valueOf(userId))
+                        .param("status", "CREATED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("0"))
+                .andExpect(jsonPath("$.data.content.length()").value(2));
+
+        // PAID：真实库里没有已支付订单 → 应为空
+        mockMvc.perform(get("/api/v1/orders")
+                        .param("userId", String.valueOf(userId))
+                        .param("status", "PAID"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content.length()").value(0));
+
+        // 不带 status：行为与改动前一致（不过滤状态）
+        mockMvc.perform(get("/api/v1/orders").param("userId", String.valueOf(userId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content.length()").value(2));
+    }
+
+    @Test
+    void listOrders_whenStatusIllegal_shouldReturnBadRequestWithErrorCode() throws Exception {
+        mockMvc.perform(get("/api/v1/orders").param("status", "NOT_A_STATUS"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("A0400"))
+                .andExpect(jsonPath("$.data").isEmpty());
+    }
 }

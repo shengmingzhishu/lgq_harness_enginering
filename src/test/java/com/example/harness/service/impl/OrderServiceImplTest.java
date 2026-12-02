@@ -11,6 +11,7 @@ import com.example.harness.dto.OrderCreateRequest;
 import com.example.harness.dto.OrderItemRequest;
 import com.example.harness.dto.OrderItemResponse;
 import com.example.harness.dto.OrderResponse;
+import com.example.harness.dto.PageResponse;
 import com.example.harness.entity.Order;
 import com.example.harness.entity.OrderStatus;
 import com.example.harness.entity.User;
@@ -23,6 +24,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -33,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -307,5 +311,39 @@ class OrderServiceImplTest {
                 .isEqualTo(ErrorCode.ORDER_STATUS_CONFLICT);
 
         verify(inventoryClient, times(1)).releaseStock(any());
+    }
+
+    @Test
+    void search_whenStatusGiven_shouldPassStatusToRepository() {
+        when(orderRepository.search(eq(1L), eq(OrderStatus.PAID), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        PageResponse<OrderResponse> result = orderService.search(1L, OrderStatus.PAID, 0, 20);
+
+        assertThat(result.content()).isEmpty();
+        assertThat(result.page()).isEqualTo(0);
+        assertThat(result.size()).isEqualTo(20);
+        verify(orderRepository).search(eq(1L), eq(OrderStatus.PAID), any(Pageable.class));
+    }
+
+    @Test
+    void search_whenStatusAbsent_shouldSearchWithoutStatusFilter() {
+        when(orderRepository.search(isNull(), isNull(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        orderService.search(null, null, 0, 20);
+
+        verify(orderRepository).search(isNull(), isNull(), any(Pageable.class));
+    }
+
+    @Test
+    void search_legacyOverload_shouldDelegateWithNullStatus() {
+        // 旧签名保留：既有调用方零改动，行为等价于"不按状态过滤"
+        when(orderRepository.search(eq(1L), isNull(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        orderService.search(1L, 0, 20);
+
+        verify(orderRepository).search(eq(1L), isNull(), any(Pageable.class));
     }
 }

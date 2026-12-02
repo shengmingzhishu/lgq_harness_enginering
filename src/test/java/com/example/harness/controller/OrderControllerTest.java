@@ -3,6 +3,7 @@ package com.example.harness.controller;
 import com.example.harness.common.exception.BusinessException;
 import com.example.harness.common.exception.ErrorCode;
 import com.example.harness.dto.OrderResponse;
+import com.example.harness.dto.PageResponse;
 import com.example.harness.entity.OrderStatus;
 import com.example.harness.service.OrderService;
 import org.junit.jupiter.api.Test;
@@ -17,6 +18,9 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -164,5 +168,53 @@ class OrderControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("A0409"))
                 .andExpect(jsonPath("$.data").isEmpty());
+    }
+
+    @Test
+    void list_whenStatusGiven_shouldPassStatusToService() throws Exception {
+        given(orderService.search(any(), any(), anyInt(), anyInt()))
+                .willReturn(new PageResponse<>(List.of(), 0, 0, 20));
+
+        mockMvc.perform(get("/api/v1/orders").param("status", "PAID"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("0"))
+                .andExpect(jsonPath("$.data.content").isArray());
+
+        verify(orderService).search(any(), eq(OrderStatus.PAID), eq(0), eq(20));
+    }
+
+    @Test
+    void list_whenStatusAbsent_shouldPassNullStatus() throws Exception {
+        given(orderService.search(any(), any(), anyInt(), anyInt()))
+                .willReturn(new PageResponse<>(List.of(), 0, 0, 20));
+
+        mockMvc.perform(get("/api/v1/orders"))
+                .andExpect(status().isOk());
+
+        verify(orderService).search(any(), isNull(), eq(0), eq(20));
+    }
+
+    @Test
+    void list_whenStatusIllegal_shouldReturnBadRequestWithErrorCode() throws Exception {
+        mockMvc.perform(get("/api/v1/orders").param("status", "XXX"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("A0400"))
+                .andExpect(jsonPath("$.data").isEmpty());
+    }
+
+    @Test
+    void list_whenStatusLowerCase_shouldReturnBadRequestWithErrorCode() throws Exception {
+        // 契约只接受大写枚举名，小写视为非法
+        mockMvc.perform(get("/api/v1/orders").param("status", "paid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("A0400"));
+    }
+
+    @Test
+    void list_whenStatusEmpty_shouldReturnBadRequestWithErrorCode() throws Exception {
+        // 契约明确：空串视为非法（不是"不过滤"）
+        mockMvc.perform(get("/api/v1/orders").param("status", ""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("A0400"));
     }
 }
