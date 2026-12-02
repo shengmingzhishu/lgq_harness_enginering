@@ -45,6 +45,15 @@
 5. **不重复执行没有必要的耗时检查。**
    `mvn test` 是分钟级操作。验证结果写入 `.harness/last-verify`（源码指纹），
    源码没变就复用上次结果，变了才要求重跑。
+   单元级验证另有增量通道：`verify.sh --changed` 只跑受影响的测试类（~11s vs 60-90s）。
+
+6. **时间和降级也是设计约束，不是事后优化。**
+   第一版没管时间，实跑一次发现 46 分钟里有三处纯浪费（方案 600 行 / 每单元跑全量测试 / 子 Agent 重复读规则），
+   且子 Agent 卡死时"等它"等于一次事故。因此第一版之后追加：
+   - **方案输出预算** ≤120 行（`agents/architect.md` 硬约束）；
+   - **单元级增量验证**（`scripts/affected-tests.sh` + `verify.sh --changed`）；
+   - **子 Agent 命令纪律 + 超时降级协议**（`scripts/agent-brief.sh` 派单简报；8 分钟无输出 → 收敛指令 → 2 分钟后编排层接管，见 `AGENTS.md` §1.4）；
+   - **默认不再为每个任务 spawn 独立 Reviewer** —— 审查独立的是"视角"不是"进程"：自审 checklist + `verify.sh` 客观证据，仅复杂且改动 ≥8 文件时才 spawn 独立 Agent（`AGENTS.md` §1.3）。
 
 ---
 
@@ -77,7 +86,9 @@ java-harness/
 │
 ├── scripts/
 │   ├── install-harness.sh        # 把 agents/ 与 skills/ 同步到 .claude/（镜像）
-│   └── verify.sh                 # 一键质量门禁（编译 + 测试 + 静态检查）
+│   ├── agent-brief.sh            # 生成子 Agent 任务简报（命令纪律 + 收敛要求）
+│   ├── affected-tests.sh         # 推断受影响测试类（增量验证用）
+│   └── verify.sh                 # 一键质量门禁（编译 + 测试 + 静态检查，--changed 走增量）
 │
 ├── docs/
 │   ├── architecture.md           # 设计思路（为什么是这三个模块）
@@ -215,6 +226,8 @@ Reviewer 审查 + 真实执行 mvn compile / mvn test
 |---|---|
 | `/harness-verify` | 跑完整质量门禁（编译 + 测试 + 静态检查），不改代码 |
 | `/harness-review` | 以 Reviewer 视角审查当前改动，输出阻断/警告清单 |
+| `bash scripts/verify.sh --changed` | **增量**门禁：只跑受影响的测试类（~11s），单元级验证首选 |
+| `bash scripts/agent-brief.sh <role>` | 生成子 Agent 派单简报（含命令纪律与收敛要求） |
 
 ### 5.4 门禁行为一览
 
@@ -292,10 +305,14 @@ Reviewer 审查 + 真实执行 mvn compile / mvn test
 5. **Codex 侧无子 Agent 与 Skill 机制**，只能用 custom prompt 模拟角色、按需手动读规范文件。
 6. **示例工程是单模块**，多模块 Maven 下"影响范围"判定需要按模块细化。
 7. **子 Agent 场景下 `PostToolUse` 的拦截原因不会回灌给子 Agent**（实测：子 Agent 感知不到"哪里违规、怎么改"，只能看到工具结果）。因此多 Agent 编排必须补一层：
-   - 给子 Agent 一条**自查命令**（合成 payload 跑 `hooks/post-edit.sh`，看退出码），或
+   - 给子 Agent 一条**自查命令**（`scripts/agent-brief.sh` 的简报里已内置），或
    - 由编排层在每个单元结束后统一跑 `bash scripts/verify.sh`。
-   本仓库的 `docs/development-workflow.md` §5 给了自查命令模板。
    （主 Agent 会话中不受影响：钩子拦截会当场回灌给主 Agent。）
+8. **子 Agent 会卡死或绕圈**（实测：独立 Reviewer 曾三次重复同一意图、试图开 H2 控制台；Developer 曾 600s 无输出被看门狗杀）。已加固：
+   - 命令纪律（单条命令 ≤5 分钟、禁止常驻进程/交互式服务、mvn 加 `-B`）写进派单简报与角色定义；
+   - **超时降级协议**：8 分钟无输出 → 发收敛指令 → 再 2 分钟无响应 → `TaskStop` + 编排层按 checklist 接管（`AGENTS.md` §1.4）；
+   - 默认**不再为每个任务 spawn 独立 Reviewer**（自审 + `verify.sh` 证据），仅复杂且改动 ≥8 文件时才 spawn。
+   残余风险：降级是"编排层接管"，质量取决于编排层是否严格走完 checklist —— 报告里会声明"本环节由编排层代行审查"。
 
 ---
 

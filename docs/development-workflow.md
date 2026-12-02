@@ -10,26 +10,39 @@
 ```
 用户需求
    │
-   ├─▶ [Pre-Task]      hooks/pre-task.sh      注入上下文：结构 / 规范 / Git 状态 / 工具可用性
+   ├─▶ [Pre-Task]      hooks/pre-task.sh      注入上下文：结构 / 规范 / Git 状态 / 工具可用性（15 行）
    │
    ├─▶ Understand       主 Agent              明确目标与验收条件；疑问最多问 3 个
    │
    ├─▶ Analyze          Architect              定位现状：相关模块、既有实现、可复用点
+   │                                             （中等/复杂才 spawn；简单任务编排层直接做）
    │
-   ├─▶ Plan             Architect              方案 + 影响范围 + 任务拆分 + 风险 + 验收条件
+   ├─▶ Plan             Architect              方案 + 影响范围 + 任务拆分 + 风险 + 验收条件（≤120 行）
    │
-   ├─▶ Implement        Developer              逐单元：实现 → 测试 → 立即验证
+   ├─▶ Implement        Developer              逐单元：实现 → 测试 → verify.sh --changed（~11s）
    │        │
    │        └─▶ [Post-Edit] hooks/post-edit.sh   每次改动后：范围 / 分层 / 规范 / 契约 / 测试覆盖
    │
-   ├─▶ Verify           Reviewer               规范 + 逻辑 + 边界 + 回归；真实执行 mvn compile / mvn test
+   ├─▶ Verify           Reviewer checklist     默认由编排层自审；复杂且改动 ≥8 文件才 spawn 独立 Agent
    │        │            失败 → 回到 Implement 修复 → 重新 Verify
-   │        └─▶ bash scripts/verify.sh          完整门禁（编译 + 测试 + 静态检查）
+   │        └─▶ bash scripts/verify.sh          完整门禁（编译 + 全量测试 + 静态检查），只跑一次
    │
    ├─▶ Deliver          主 Agent              5 项交付说明
    │
    └─▶ [Pre-Delivery]   hooks/pre-delivery.sh  校验证据齐备（测试戳 / 未提交改动 / 说明完整性）
 ```
+
+### 时间预算（派单前先看）
+
+| 环节 | 预算 | 手段 |
+|---|---|---|
+| 单条命令 | ≤ 5 分钟 | 单元验证用 `verify.sh --changed`（~11s），不跑全量 |
+| Architect 方案 | ≤ 120 行 | 超出即返工（`agents/architect.md` 输出预算） |
+| 子 Agent 无输出 | 8 分钟 → 发收敛指令 | 再 2 分钟无响应 → `TaskStop` + 编排层接管 |
+| 全量验证 | 交付前 1 次 | `bash scripts/verify.sh` |
+
+**派单统一用** `bash scripts/agent-brief.sh <architect|developer|reviewer>`，
+命令纪律与收敛要求都在简报里，不靠临时记忆。
 
 ---
 
