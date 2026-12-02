@@ -146,7 +146,6 @@ Pre-Task 注入上下文 → 判复杂度 → Architect 出方案 → Developer 
 |---|---|
 | [`docs/architecture.md`](docs/architecture.md) | **设计思路**：为什么是三个模块、每条取舍的代价、门禁如何按阶段生效、时间为何是设计约束 |
 | [`docs/development-workflow.md`](docs/development-workflow.md) | **执行手册**：每一步谁做什么、怎么算过关、超时降级协议、子 Agent 自查模板 |
-| [`docs/demo-script.md`](docs/demo-script.md) | **面试演示脚本**：5 分钟怎么讲、预期提问与回答 |
 | [`docs/api-contract.md`](docs/api-contract.md) | 接口契约（前后端协作依据） |
 | [`docs/plans/`](docs/plans/) | 两个真实需求的 **Architect 方案留痕**（影响范围 / 一致性策略 / 风险 / 验收条件） |
 
