@@ -34,3 +34,6 @@ logs/
 # OS
 .DS_Store
 Thumbs.db
+
+# 本地权限配置（个人环境，公开仓库不入库）
+.claude/settings.local.json
