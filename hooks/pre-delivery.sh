@@ -45,17 +45,26 @@ else
 fi
 
 # --- 2. 测试是否真实执行 -----------------------------------------------------
+# 判定"是否已到交付节点"：有源码改动，或此前已验证通过（验证戳有效）
+TEST_EVIDENCE_OK=0
 if [[ "$CODE_CHANGED" -gt 0 ]]; then
   WANT="$(hk_source_hash)"
   if hk_stamp_valid "$WANT"; then
     hk_ok "测试证据有效：源码自上次验证以来未变化（戳=$(cat "$HK_STAMP" 2>/dev/null)）"
+    TEST_EVIDENCE_OK=1
   elif [[ -f "$HK_STAMP" ]]; then
-    hk_warn "验证戳已过期：源码在上次验证之后又发生了变化。请重新执行 mvn test 并在交付说明中给出结果。"
+    hk_block "验证戳已过期：源码在上次验证之后又发生了变化 —— 意味着**当前代码没有被验证过**。请重新执行 'bash scripts/verify.sh'（或 /harness-verify），通过后再交付。"
   else
-    hk_block "没有找到任何测试执行证据（.harness/last-verify 不存在）。请先真实执行 'mvn test'（或 /harness-verify），并在交付说明中给出命令与结果。"
+    hk_block "没有找到任何测试执行证据（.harness/last-verify 不存在）。请先真实执行 'bash scripts/verify.sh'（或 /harness-verify），并在交付说明中给出命令与结果。"
   fi
 else
-  hk_log "本次无源码改动，跳过测试证据校验。"
+  # 无未提交改动：可能已经提交（验证戳仍在），也可能本就是纯分析类任务
+  if [[ -f "$HK_STAMP" ]] && hk_stamp_valid "$(hk_source_hash)"; then
+    hk_ok "测试证据有效（本次改动已提交，验证戳仍匹配当前源码）"
+    TEST_EVIDENCE_OK=1
+  else
+    hk_log "本次无源码改动且无有效验证戳：按纯分析/答疑类任务处理，不强制交付说明。"
+  fi
 fi
 
 # --- 3. 未提交的必要修改 -----------------------------------------------------
@@ -122,9 +131,14 @@ if [[ -z "$LAST_TEXT" ]]; then
   hk_warn "无法读取会话记录，跳过交付说明完整性检查（工具缺失不判为通过，但也不阻断）"
 elif MISSING="$(hk_check_delivery_note "$LAST_TEXT")"; then
   hk_ok "交付说明包含全部 5 项要素"
-else
+elif [[ "$CODE_CHANGED" -gt 0 ]]; then
+  # 有未交付的源码改动 → 硬拦：交付说明不完整不许交付
   printf '%s\n' "$MISSING" | sed 's/^/    缺少：/' >&2
   hk_block "交付说明不完整：必须包含 ①完成的功能 ②修改的文件 ③测试执行结果 ④遗留问题 ⑤后续建议。请补齐后再结束本次任务。"
+else
+  # 无未提交源码改动（已提交 / 中间轮次 / 纯分析类任务）→ 只提示，不阻断
+  printf '%s\n' "$MISSING" | sed 's/^/    提示（本次不阻断）：缺少/' >&2
+  hk_warn "本次无未交付的源码改动，交付说明完整性检查不阻断；正式交付时请补齐 5 项要素。"
 fi
 
 echo "============================================================="
