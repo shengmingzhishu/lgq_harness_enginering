@@ -4,6 +4,7 @@
 >
 > 作者：**李桂强** ｜ 📞 13020311281 ｜ ✉️ liguiqiang@aliyun.com
 > 仓库：`git@github.com:shengmingzhishu/lgq_harness_enginering.git`
+> github 地址：https://github.com/shengmingzhishu/lgq_harness_enginering
 
 ---
 
